@@ -116,10 +116,9 @@ o	Honcho Base URL: http://api:8000 (uses internal Docker DNS so OpenConcho's ser
 o	API Token: Your bearer token (if auth is enabled)
 3.	Click Test → Save Connection.
 ________________________________________
-Troubleshooting & Lessons Learned
-Every issue encountered during the migration and its root-cause fix:
-## Troubleshooting & Lessons Learned
 
+## Troubleshooting & Lessons Learned
+Every issue encountered during the migration and its root-cause fix:
 * **Empty LXC Template List:** No container OS templates were downloaded to local Proxmox storage yet. Fixed by downloading `ubuntu-26.10-standard` under **local → CT Templates → Templates**.
 * **Database Service Name Mismatch:** `docker compose exec` failed because the service was named `database` rather than `postgres`. Checked `docker compose ps -a` and targeted `honcho-database`.
 * **Frozen `pg_dump` & Missing Role:** Passing `-T` hid the interactive password prompt, and default users (`honcho`, `postgres`) did not exist. Fixed by passing `PGPASSWORD` inline, exporting to `/tmp` inside the container, and using `-U honcho_user`.
