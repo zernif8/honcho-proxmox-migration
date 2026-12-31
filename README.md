@@ -118,16 +118,11 @@ o	API Token: Your bearer token (if auth is enabled)
 ________________________________________
 Troubleshooting & Lessons Learned
 Every issue encountered during the migration and its root-cause fix:
-Stage	Issue / Error	Root Cause	Solution
-Proxmox LXC Creation	Empty Template dropdown in Create CT	No OS container templates had been downloaded to local Proxmox storage yet.	Downloaded ubuntu-26.10-standard via local → CT Templates → Templates.
-AWS DB Dump	service "postgres" is not running	Compose service was named database (honcho-database), not postgres.	Checked docker compose ps -a and targeted database / honcho-database.
-AWS DB Dump	docker compose exec -T appeared frozen / hung	pg_dump was waiting interactively for POSTGRES_PASSWORD while -T suppressed the prompt; stdout redirection hid errors.	Passed -e PGPASSWORD=... inline and wrote the dump to -f /tmp/... inside the container before copying out with docker cp.
-AWS DB Dump	FATAL: role "honcho" does not exist & role "postgres" does not exist	Custom database user was configured in .env.	Inspected .env (grep -E "POSTGRES|DATABASE_URL") and used -U honcho_user.
-File Transfer	scp syntax error (@@ and >)	Typo in the second remote path during multi-file scp.	Used brace expansion: scp -i key.pem "ubuntu@IP:~/honcho/{file1,file2}" ..
-LXC Networking	Destination Host Unreachable on 192.168.0.201 (vmbr0 / vmbr1)	Proxmox host uses Wi-Fi (wlo1), which rejects L2 bridge MACs on vmbr0, while vmbr1 was configured for NAT on 10.10.10.0/24.	Assigned static IP 10.10.10.201/24 with gateway 10.10.10.1 on vmbr1 and DNS 1.1.1.1 8.8.8.8.
-Proxmox Hotplug	hotplug problem - bridge 'vmbr1' does not have a physical device	Proxmox cannot hot-swap an LXC NIC onto a bridge-ports none bridge while running.	Stopped CT 102, updated net0 to vmbr1, and started the container.
-Docker Install	sh: 2: Syntax error: newline unexpected	Curled https://docker.com (HTML webpage) instead of https://docker.com.	Installed Docker directly via Ubuntu packages (apt install -y docker.io docker-compose-v2).
-File Upload to LXC	ssh: connect to host 192.168.0.200 port 2222: Connection refused & misplaced iptables rules	openssh-server wasn't installed in the LXC, and PREROUTING rules were initially run inside the container instead of the Proxmox host.	Flushed container iptables, added PREROUTING + FORWARD rules on teemo, and used pct push 102 via Proxmox host /tmp.
-API Startup	curl: (56) Recv failure: Connection reset by peer	Tested localhost:8000 5 seconds after boot while FastAPI was still initializing.	Waited a few seconds for startup to complete ({"status":"ok"}).
-OpenConcho Connect	Unreachable: Server returned 502 on localhost:8000 and 192.168.0.200:8000	OpenConcho proxies API requests server-side from inside its container; localhost pointed to itself, and 192.168.0.200 failed Wi-Fi NAT hairpinning.	Configured OpenConcho's Honcho Base URL as http://api:8000 over the internal Docker network.
-Database Schema	500 Internal Server Error (relation "public.ingest_records" does not exist)	Proxmox pulled a newer honcho:latest image than the 7-week-old AWS backup, leaving pending schema migrations.	Ran docker compose exec api /app/.venv/bin/alembic upgrade head (using the venv binary directly since uv wasn't in $PATH) and restarted api and deriver.
+## Troubleshooting & Lessons Learned
+
+* **Empty LXC Template List:** No container OS templates were downloaded to local Proxmox storage yet. Fixed by downloading `ubuntu-26.10-standard` under **local → CT Templates → Templates**.
+* **Database Service Name Mismatch:** `docker compose exec` failed because the service was named `database` rather than `postgres`. Checked `docker compose ps -a` and targeted `honcho-database`.
+* **Frozen `pg_dump` & Missing Role:** Passing `-T` hid the interactive password prompt, and default users (`honcho`, `postgres`) did not exist. Fixed by passing `PGPASSWORD` inline, exporting to `/tmp` inside the container, and using `-U honcho_user`.
+* **Wi-Fi LXC Networking & Hotplug Error:** Proxmox uses Wi-Fi (`wlo1`), which drops L2 MAC frames on `vmbr0`, and cannot hot-swap NICs onto `vmbr1`. Stopped CT `102`, assigned static IP `10.10.10.201/24` (gateway `10.10.10.1`) on `vmbr1`, and set DNS to `1.1.1.1 8.8.8.8`.
+* **Docker Install & File Transfer:** Curling the main Docker website returned HTML instead of the script, and SSH port `2222` refused connections before `openssh-server` was added. Installed `docker.io` and `docker-compose-v2` via `apt`, added `PREROUTING`/`FORWARD` NAT rules on `teemo`, and transferred files via `pct push 102`.
+* **OpenConcho 502 & Pending Migrations:** OpenConcho failed with `502` on `localhost` and `192.168.0.200` due to container isolation and NAT hairpinning, then hit `500` because the newer image expected newer tables. Pointed OpenConcho to `http://api:8000` over internal Docker DNS and ran `/app/.venv/bin/alembic upgrade head`.
