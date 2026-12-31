@@ -1,0 +1,16 @@
+# Secrets and local environment
+.env
+*.pem
+*.key
+
+# Database backups and archives
+*.dump
+*.sql
+*.tar.gz
+*.zip
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

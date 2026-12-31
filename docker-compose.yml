@@ -1,0 +1,53 @@
+services:
+  database:
+    image: ankane/pgvector:v0.5.1
+    container_name: honcho-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-honcho_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-honcho}
+    volumes:
+      - honcho_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-honcho_user} -d $${POSTGRES_DB:-honcho}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/plastic-labs/honcho:latest
+    container_name: honcho-api-container
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  deriver:
+    image: ghcr.io/plastic-labs/honcho:latest
+    container_name: honcho-deriver
+    restart: unless-stopped
+    command: ["/app/.venv/bin/python", "-m", "src.deriver"]
+    env_file:
+      - .env
+    depends_on:
+      database:
+        condition: service_healthy
+
+  openconcho-web:
+    image: ghcr.io/offendingcommit/openconcho-web:latest
+    container_name: openconcho-web
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+
+volumes:
+  honcho_pgdata:
